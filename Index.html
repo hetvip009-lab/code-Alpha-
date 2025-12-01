@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title> Flashcard Quiz App</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: white; }
+        /* Card Flip Animation */
+        .card-container { perspective: 1000px; height: 320px; }
+        .flashcard {
+            transition: transform 0.6s;
+            transform-style: preserve-3d;
+            height: 100%;
+        }
+        .flashcard.is-flipped { transform: rotateY(180deg); }
+        .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            border-radius: 1rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+            text-align: center;
+        }
+        .card-front { background-color: white; }
+        .card-back {
+            background-color: #10b981; /* Emerald Green */
+            color: white;
+            transform: rotateY(180deg);
+        }
+        .btn-primary {
+            @apply bg-indigo-600 text-white hover:bg-indigo-700 transition duration-150 ease-in-out font-semibold py-2 px-4 rounded-lg shadow-md;
+        }
+        .btn-secondary {
+            @apply bg-gray-200 text-gray-800 hover:bg-gray-300 transition duration-150 ease-in-out font-semibold py-2 px-4 rounded-lg;
+        }
+        .input-field {
+            @apply w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500;
+        }
+        /* Custom alert message box for validation */
+        #validationMessage {
+            @apply fixed top-4 right-4 bg-red-500 text-white p-4 rounded-lg shadow-xl hidden transition-opacity duration-300;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4">
+
+    <!-- Validation Message Box (Replaces alert()) -->
+    <div id="validationMessage"></div>
+
+    <div class="w-full max-w-xl mx-auto">
+        <h1 class="text-3xl font-bold text-center text-gray-800 mb-6">Flashcard Quiz App</h1>
+        <!-- Updated status text to confirm Local Storage use -->
+        <p class="text-center text-sm text-gray-500 mb-6">Internship Task 1 | Data Storage: <span class="font-bold text-green-600">Local Storage</span></p>
+
+        <!-- Main Card Display -->
+        <div id="cardContainer" class="card-container mb-8 cursor-pointer w-full" onclick="toggleFlip()">
+            <div id="flashcard" class="flashcard">
+                <!-- Card Front (Question) -->
+                <div class="card-face card-front">
+                    <p id="cardText" class="text-2xl font-semibold text-gray-800">
+                        Loading flashcards...
+                    </p>
+                </div>
+                <!-- Card Back (Answer) -->
+                <div class="card-face card-back">
+                    <p id="answerText" class="text-2xl font-bold">
+                        Answer will appear here!
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Navigation and Actions -->
+        <div class="flex flex-col space-y-4">
+            <div class="flex justify-center space-x-4">
+                <button id="prevBtn" class="btn-secondary" onclick="showPreviousCard()" disabled>
+                    Previous
+                </button>
+                <button id="nextBtn" class="btn-primary" onclick="showNextCard()" disabled>
+                    Next
+                </button>
+            </div>
+
+            <!-- Customization Buttons (Add, Edit, Delete) -->
+            <div class="grid grid-cols-3 gap-4">
+                <button class="btn-primary bg-green-600 hover:bg-green-700" onclick="showAddCardModal()">
+                    Add Card
+                </button>
+                <button id="editBtn" class="btn-primary bg-yellow-600 hover:bg-yellow-700" onclick="showEditCardModal()" disabled>
+                    Edit
+                </button>
+                <button id="deleteBtn" class="btn-primary bg-red-600 hover:bg-red-700" onclick="showDeleteModal()" disabled>
+                    Delete
+                </button>
+            </div>
+        </div>
+
+        <!-- No Cards Message -->
+        <div id="noCardsMessage" class="hidden text-center mt-8 p-4 bg-gray-100 border-l-4 border-indigo-500 rounded-lg">
+            <p class="text-gray-700">You currently have no flashcards. Click "Add Card" to start creating your study deck!</p>
+        </div>
+
+        <!-- Status Message -->
+        <div id="statusMessage" class="text-center mt-6 text-sm text-gray-500"></div>
+
+    </div>
+
+    <!-- Modal for Adding/Editing Card -->
+    <div id="cardModal" class="fixed inset-0 bg-gray-900 bg-opacity-50 z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white p-6 rounded-xl shadow-2xl w-full max-w-md">
+            <h2 id="modalTitle" class="text-2xl font-bold mb-4 text-gray-800">Add New Flashcard</h2>
+            <input type="text" id="questionInput" class="input-field mb-3" placeholder="Enter Question">
+            <textarea id="answerInput" class="input-field mb-5 h-24" placeholder="Enter Answer"></textarea>
+            <div class="flex justify-end space-x-3">
+                <button class="btn-secondary" onclick="hideCardModal()">Cancel</button>
+                <button id="saveCardBtn" class="btn-primary" onclick="saveCard()">Save Card</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal for Deletion Confirmation -->
+    <div id="deleteModal" class="fixed inset-0 bg-gray-900 bg-opacity-50 z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white p-6 rounded-xl shadow-2xl w-full max-w-sm">
+            <h2 class="text-xl font-bold mb-4 text-gray-800">Confirm Deletion</h2>
+            <p class="text-gray-700 mb-6">Are you sure you want to delete this flashcard?</p>
+            <div class="flex justify-end space-x-3">
+                <button class="btn-secondary" onclick="hideDeleteModal()">Cancel</button>
+                <button class="btn-primary bg-red-600 hover:bg-red-700" onclick="deleteCurrentCard()">Delete</button>
+            </div>
+        </div>
+    </div>
+
+
+    <script>
+        // Data storage key
+        const STORAGE_KEY = 'flashcard_data';
+
+        let flashcards = [];
+        let currentCardIndex = 0;
+        let isFlipped = false;
+
+        // DOM Elements
+        const flashcardElement = document.getElementById('flashcard');
+        const cardTextElement = document.getElementById('cardText');
+        const answerTextElement = document.getElementById('answerText');
+        const prevBtn = document.getElementById('prevBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        const editBtn = document.getElementById('editBtn');
+        const deleteBtn = document.getElementById('deleteBtn');
+        const noCardsMessage = document.getElementById('noCardsMessage');
+        const statusMessage = document.getElementById('statusMessage');
+        const cardModal = document.getElementById('cardModal');
+        const deleteModal = document.getElementById('deleteModal');
+        const modalTitle = document.getElementById('modalTitle');
+        const questionInput = document.getElementById('questionInput');
+        const answerInput = document.getElementById('answerInput');
+        const saveCardBtn = document.getElementById('saveCardBtn');
+        const validationMessage = document.getElementById('validationMessage');
+
+        // --- Utility Functions ---
+
+        // Custom function to show transient validation messages (replacing alert)
+        function showValidationMessage(message) {
+            validationMessage.textContent = message;
+            validationMessage.classList.remove('hidden');
+            setTimeout(() => {
+                validationMessage.classList.add('hidden');
+            }, 3000);
+        }
+        
+        // Save cards array to localStorage
+        function saveCardsToStorage() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(flashcards));
+        }
+
+        // Load cards array from localStorage
+        function loadCardsFromStorage() {
+            const storedData = localStorage.getItem(STORAGE_KEY);
+            try {
+                flashcards = storedData ? JSON.parse(storedData) : [];
+            } catch (e) {
+                console.error("Error loading flashcards from local storage:", e);
+                flashcards = [];
+            }
+            // Ensure index is valid after loading
+            if (currentCardIndex >= flashcards.length) {
+                currentCardIndex = Math.max(0, flashcards.length - 1);
+            }
+            updateCardDisplay();
+        }
+
+
+        // Function to update the main card view
+        function updateCardDisplay() {
+            // Check if there are any cards
+            if (flashcards.length === 0) {
+                noCardsMessage.classList.remove('hidden');
+                cardTextElement.textContent = "No cards available. Add one!";
+                answerTextElement.textContent = "No answer.";
+                flashcardElement.classList.remove('is-flipped');
+                prevBtn.disabled = true;
+                nextBtn.disabled = true;
+                editBtn.disabled = true;
+                deleteBtn.disabled = true;
+                statusMessage.textContent = `0 cards in deck.`;
+                return;
+            }
+
+            // Hide No Cards Message
+            noCardsMessage.classList.add('hidden');
+
+            // Set current card data
+            const currentCard = flashcards[currentCardIndex];
+            cardTextElement.textContent = currentCard.question;
+            answerTextElement.textContent = currentCard.answer;
+
+            // Reset flip state and enable buttons
+            isFlipped = false;
+            flashcardElement.classList.remove('is-flipped');
+
+            prevBtn.disabled = (currentCardIndex === 0);
+            nextBtn.disabled = (currentCardIndex === flashcards.length - 1);
+            editBtn.disabled = false;
+            deleteBtn.disabled = false;
+
+            statusMessage.textContent = `Card ${currentCardIndex + 1} of ${flashcards.length}`;
+        }
+
+        // --- Core Flashcard Logic ---
+
+        window.toggleFlip = function() {
+            if (flashcards.length === 0) return;
+            isFlipped = !isFlipped;
+            if (isFlipped) {
+                flashcardElement.classList.add('is-flipped');
+            } else {
+                flashcardElement.classList.remove('is-flipped');
+            }
+        }
+
+        window.showNextCard = function() {
+            if (currentCardIndex < flashcards.length - 1) {
+                currentCardIndex++;
+                updateCardDisplay();
+            }
+        }
+
+        window.showPreviousCard = function() {
+            if (currentCardIndex > 0) {
+                currentCardIndex--;
+                updateCardDisplay();
+            }
+        }
+
+        // --- Customization (CRUD) Functions ---
+
+        // SAVE (Add/Edit)
+        window.saveCard = function() {
+            const question = questionInput.value.trim();
+            const answer = answerInput.value.trim();
+            const cardIndexToEdit = saveCardBtn.dataset.cardIndex;
+            
+            if (!question || !answer) {
+                showValidationMessage('Please enter both a question and an answer.');
+                return;
+            }
+
+            const newCard = { question, answer, id: Date.now() };
+
+            if (cardIndexToEdit !== "") {
+                // EDIT existing card
+                flashcards[parseInt(cardIndexToEdit)] = newCard;
+                console.log("Card updated:", cardIndexToEdit);
+            } else {
+                // ADD new card (add to the end)
+                flashcards.push(newCard);
+                // Move to the newly added card
+                currentCardIndex = flashcards.length - 1; 
+                console.log("New card added.");
+            }
+            
+            saveCardsToStorage();
+            updateCardDisplay();
+            hideCardModal();
+        }
+
+        // DELETE
+        window.deleteCurrentCard = function() {
+            if (flashcards.length === 0) return;
+
+            // Remove the card at the current index
+            flashcards.splice(currentCardIndex, 1);
+            
+            // Adjust the current index if the last card was deleted
+            if (currentCardIndex >= flashcards.length) {
+                currentCardIndex = Math.max(0, flashcards.length - 1);
+            }
+            
+            saveCardsToStorage();
+            updateCardDisplay();
+            hideDeleteModal();
+            console.log("Card deleted.");
+        }
+
+        // --- Modal Control Functions ---
+
+        function resetCardModal() {
+            modalTitle.textContent = "Add New Flashcard";
+            questionInput.value = '';
+            answerInput.value = '';
+            saveCardBtn.dataset.cardIndex = '';
+            saveCardBtn.textContent = 'Save Card';
+        }
+
+        window.showAddCardModal = function() {
+            resetCardModal();
+            cardModal.classList.remove('hidden');
+        }
+
+        window.showEditCardModal = function() {
+            if (flashcards.length === 0) {
+                showValidationMessage("Cannot edit: No cards available.");
+                return;
+            }
+            const currentCard = flashcards[currentCardIndex];
+            modalTitle.textContent = "Edit Flashcard";
+            questionInput.value = currentCard.question;
+            answerInput.value = currentCard.answer;
+            saveCardBtn.dataset.cardIndex = currentCardIndex.toString(); // Store index for editing
+            saveCardBtn.textContent = 'Update Card';
+            cardModal.classList.remove('hidden');
+        }
+
+        window.hideCardModal = function() {
+            cardModal.classList.add('hidden');
+            resetCardModal();
+        }
+
+        window.showDeleteModal = function() {
+            if (flashcards.length === 0) {
+                showValidationMessage("Cannot delete: No cards available.");
+                return;
+            }
+            deleteModal.classList.remove('hidden');
+        }
+
+        window.hideDeleteModal = function() {
+            deleteModal.classList.add('hidden');
+        }
+
+        // --- Initialization ---
+
+        window.onload = loadCardsFromStorage;
+    </script>
+</body>
+</html>
